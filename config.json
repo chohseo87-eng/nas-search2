@@ -1,0 +1,35 @@
+{
+  "_comment": "NAS 검색 프로그램 설정 파일 - v2.0.0",
+  "version": "2.0.0",
+
+  "nas": {
+    "connections": [],
+    "exclude_folders": [
+      "$RECYCLE.BIN", "System Volume Information", ".git", "__pycache__"
+    ],
+    "include_extensions": [
+      ".hwp", ".pdf", ".xlsx", ".xls", ".docx", ".doc",
+      ".pptx", ".ppt", ".txt", ".csv"
+    ]
+  },
+
+  "model": {
+    "name": "jhgan/ko-sroberta-multitask",
+    "local_path": "./models/ko-sroberta-multitask",
+    "batch_size": 64
+  },
+
+  "search": {
+    "top_k": 30,
+    "similarity_threshold": 0.4,
+    "keyword_bonus": 0.15,
+    "year_bonus": 0.10
+  },
+
+  "app": {
+    "window_title": "NAS 파일 검색",
+    "window_width": 1100,
+    "window_height": 720,
+    "theme": "light"
+  }
+}
