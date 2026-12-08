@@ -1,0 +1,58 @@
+name: Build NAS Search App
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: 저장소 체크아웃
+        uses: actions/checkout@v4
+
+      - name: Python 설치
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 환경 변수 설정 (한글 인코딩)
+        run: |
+          echo "PYTHONIOENCODING=utf-8" >> $env:GITHUB_ENV
+          echo "PYTHONUTF8=1" >> $env:GITHUB_ENV
+
+      - name: 패키지 설치
+        run: |
+          python -m pip install --upgrade pip
+          pip install pyqt6 sentence-transformers transformers torch pyinstaller keyring
+
+      - name: 모델 다운로드
+        run: |
+          python -c "
+          from sentence_transformers import SentenceTransformer
+          model = SentenceTransformer('jhgan/ko-sroberta-multitask')
+          model.save('models/ko-sroberta-multitask')
+          "
+
+      - name: PyInstaller 빌드
+        run: |
+          pyinstaller --onedir --noconfirm --clean `
+            --name NAS검색 `
+            --collect-all transformers `
+            --collect-all sentence_transformers `
+            --add-data "models;models" `
+            --add-data "config.json;." `
+            main.py
+
+      - name: 빌드 결과 확인
+        run: |
+          dir dist\NAS검색
+
+      - name: Artifact 업로드
+        uses: actions/upload-artifact@v4
+        with:
+          name: NAS-search-app
+          path: dist/NAS검색/
+          retention-days: 1
