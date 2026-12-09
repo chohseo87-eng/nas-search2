@@ -79,17 +79,31 @@ class ConfigManager:
             'keyword_weight': 0.5
         })
 
-    def add_nas(self, name: str, path: str, username: str = '', password: str = ''):
-        add_nas(name, path, username, password)
+    def add_nas(self, nas_entry: dict):
+        """dict 형태로 NAS 항목을 추가한다."""
+        self._config.setdefault('nas_list', []).append(nas_entry)
+        save_config(self._config)
         self._config = load_config()
 
-    def remove_nas(self, index: int):
-        remove_nas(index)
+    def remove_nas(self, name_or_index):
+        """이름(str) 또는 인덱스(int)로 NAS 항목을 삭제한다."""
+        nas_list = self._config.get('nas_list', [])
+        if isinstance(name_or_index, int):
+            if 0 <= name_or_index < len(nas_list):
+                nas_list.pop(name_or_index)
+        else:
+            self._config['nas_list'] = [
+                n for n in nas_list if n.get('name') != name_or_index
+            ]
+        save_config(self._config)
         self._config = load_config()
 
-    def update_nas(self, index: int, name: str, path: str,
-                   username: str = '', password: str = ''):
-        update_nas(index, name, path, username, password)
+    def update_nas(self, index: int, nas_entry: dict):
+        """인덱스 위치의 NAS 항목을 교체한다."""
+        nas_list = self._config.get('nas_list', [])
+        if 0 <= index < len(nas_list):
+            nas_list[index] = nas_entry
+        save_config(self._config)
         self._config = load_config()
 
     def reload(self):
