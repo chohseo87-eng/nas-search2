@@ -1,110 +1,178 @@
+# app/config.py
 import json
-import os
+from pathlib import Path
 
-CONFIG_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'config.json')
+DEFAULT_EXTENSIONS = [
+    ".hwp", ".hwpx", ".hml", ".hwt",
+    ".doc", ".docx", ".docm", ".dot", ".dotx", ".dotm",
+    ".rtf", ".odt", ".wps",
+    ".xls", ".xlsx", ".xlsm", ".xlsb", ".xlt", ".xltx", ".xltm",
+    ".csv", ".tsv", ".ods",
+    ".ppt", ".pptx", ".pptm", ".pot", ".potx", ".potm",
+    ".pps", ".ppsx", ".odp",
+    ".pdf", ".xps", ".oxps", ".epub", ".djvu",
+    ".txt", ".md", ".markdown", ".rst", ".log",
+    ".xml", ".html", ".htm", ".tex",
+    ".ini", ".cfg", ".conf", ".yaml", ".yml", ".toml", ".json",
+    ".zip", ".7z", ".rar", ".tar", ".gz", ".bz2",
+    ".py", ".js", ".ts", ".java", ".c", ".cpp", ".cs",
+    ".go", ".rb", ".php", ".sql", ".sh", ".bat", ".ps1", ".swift", ".kt",
+    ".tif", ".tiff",
+    ".dwg", ".dxf",
+    ".vsd", ".vsdx", ".mpp", ".pub", ".one", ".wpd", ".wri",
+    ".mobi", ".azw", ".azw3"
+]
 
-DEFAULT_CONFIG = {
-    "nas_list": [],
-    "search": {
-        "top_k": 20,
-        "keyword_weight": 0.5
-    }
-}
-
-
-def load_config() -> dict:
-    """config.json을 읽어 반환. 없으면 기본값 반환."""
-    path = os.path.normpath(CONFIG_PATH)
-    if not os.path.exists(path):
-        return DEFAULT_CONFIG.copy()
-    try:
-        with open(path, 'r', encoding='utf-8') as f:
-            return json.load(f)
-    except Exception:
-        return DEFAULT_CONFIG.copy()
-
-
-def save_config(config: dict):
-    """config.json에 저장."""
-    path = os.path.normpath(CONFIG_PATH)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, 'w', encoding='utf-8') as f:
-        json.dump(config, f, ensure_ascii=False, indent=2)
+CONFIG_PATH = Path(__file__).parent.parent / "config.json"
 
 
-def add_nas(name: str, path: str, username: str = '', password: str = ''):
-    config = load_config()
-    config.setdefault('nas_list', []).append({
-        'name': name,
-        'path': path,
-        'username': username,
-        'password': password
-    })
-    save_config(config)
-
-
-def remove_nas(index: int):
-    config = load_config()
-    nas_list = config.get('nas_list', [])
-    if 0 <= index < len(nas_list):
-        nas_list.pop(index)
-    save_config(config)
-
-
-def update_nas(index: int, name: str, path: str, username: str = '', password: str = ''):
-    config = load_config()
-    nas_list = config.get('nas_list', [])
-    if 0 <= index < len(nas_list):
-        nas_list[index] = {
-            'name': name,
-            'path': path,
-            'username': username,
-            'password': password
-        }
-    save_config(config)
-
-
-class ConfigManager:
-    """main_window.py 등에서 사용하는 config 래퍼 클래스."""
-
+class Config:
     def __init__(self):
-        self._config = load_config()
+        self._data = {}
+        self.load()
 
-    def get_nas_list(self) -> list:
-        return self._config.get('nas_list', [])
-
-    def get_search_config(self) -> dict:
-        return self._config.get('search', {
-            'top_k': 20,
-            'keyword_weight': 0.5
-        })
-
-    def add_nas(self, nas_entry: dict):
-        """dict 형태로 NAS 항목을 추가한다."""
-        self._config.setdefault('nas_list', []).append(nas_entry)
-        save_config(self._config)
-        self._config = load_config()
-
-    def remove_nas(self, name_or_index):
-        """이름(str) 또는 인덱스(int)로 NAS 항목을 삭제한다."""
-        nas_list = self._config.get('nas_list', [])
-        if isinstance(name_or_index, int):
-            if 0 <= name_or_index < len(nas_list):
-                nas_list.pop(name_or_index)
+    def load(self):
+        if CONFIG_PATH.exists():
+            with open(CONFIG_PATH, "r", encoding="utf-8") as f:
+                self._data = json.load(f)
         else:
-            self._config['nas_list'] = [
-                n for n in nas_list if n.get('name') != name_or_index
-            ]
-        save_config(self._config)
-        self._config = load_config()
+            # config.json 없으면 기본값으로 생성
+            self._data = {
+                "_comment": "NAS 검색 프로그램 설정 파일 - v2.1.0",
+                "version": "2.1.0",
+                "nas": {
+                    "connections": [],
+                    "exclude_folders": [
+                        "$RECYCLE.BIN", "System Volume Information",
+                        ".git", "__pycache__"
+                    ],
+                    "include_extensions": DEFAULT_EXTENSIONS.copy()
+                },
+                "model": {
+                    "name": "jhgan/ko-sroberta-multitask",
+                    "local_path": "./models/ko-sroberta-multitask",
+                    "batch_size": 64
+                },
+                "search": {
+                    "top_k": 30,
+                    "similarity_threshold": 0.4,
+                    "keyword_bonus": 0.15,
+                    "year_bonus": 0.10
+                },
+                "app": {
+                    "window_title": "NAS 파일 검색",
+                    "window_width": 1100,
+                    "window_height": 720,
+                    "theme": "light"
+                }
+            }
+            self.save()
 
-    def update_nas(self, index: int, nas_entry: dict):
-        """인덱스 위치의 NAS 항목을 교체한다."""
-        nas_list = self._config.get('nas_list', [])
-        if 0 <= index < len(nas_list):
-            nas_list[index] = nas_entry
-        save_config(self._config)
-        self._config = load_config()
+    def save(self):
+        CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
+        with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+            json.dump(self._data, f, ensure_ascii=False, indent=2)
 
-    def reload(self):
-        self._config = load_config()
+    # ── NAS 연결 ─────────────────────────────────────────────────
+    @property
+    def nas_connections(self) -> list:
+        return self._data.get("nas", {}).get("connections", [])
+
+    def add_nas(self, nas: dict):
+        self._data.setdefault("nas", {}).setdefault("connections", []).append(nas)
+        self.save()
+
+    def remove_nas(self, index: int):
+        lst = self._data.get("nas", {}).get("connections", [])
+        if 0 <= index < len(lst):
+            lst.pop(index)
+            self.save()
+
+    def update_nas(self, index: int, nas: dict):
+        lst = self._data.get("nas", {}).get("connections", [])
+        if 0 <= index < len(lst):
+            lst[index] = nas
+            self.save()
+
+    # ── 확장자 ───────────────────────────────────────────────────
+    @property
+    def index_extensions(self) -> list:
+        return self._data.get("nas", {}).get(
+            "include_extensions", DEFAULT_EXTENSIONS.copy()
+        )
+
+    @index_extensions.setter
+    def index_extensions(self, value: list):
+        self._data.setdefault("nas", {})["include_extensions"] = sorted(value)
+        self.save()
+
+    def reset_extensions(self):
+        self._data.setdefault("nas", {})["include_extensions"] = \
+            DEFAULT_EXTENSIONS.copy()
+        self.save()
+
+    # ── 제외 폴더 ────────────────────────────────────────────────
+    @property
+    def exclude_folders(self) -> list:
+        return self._data.get("nas", {}).get("exclude_folders", [])
+
+    # ── 모델 ─────────────────────────────────────────────────────
+    @property
+    def model_name(self) -> str:
+        return self._data.get("model", {}).get(
+            "name", "jhgan/ko-sroberta-multitask"
+        )
+
+    @property
+    def model_path(self) -> str:
+        return self._data.get("model", {}).get(
+            "local_path", "./models/ko-sroberta-multitask"
+        )
+
+    @property
+    def batch_size(self) -> int:
+        return self._data.get("model", {}).get("batch_size", 64)
+
+    # ── 검색 ─────────────────────────────────────────────────────
+    @property
+    def top_k(self) -> int:
+        return self._data.get("search", {}).get("top_k", 30)
+
+    @property
+    def similarity_threshold(self) -> float:
+        return self._data.get("search", {}).get("similarity_threshold", 0.4)
+
+    @property
+    def keyword_bonus(self) -> float:
+        return self._data.get("search", {}).get("keyword_bonus", 0.15)
+
+    @property
+    def year_bonus(self) -> float:
+        return self._data.get("search", {}).get("year_bonus", 0.10)
+
+    # ── 앱 ───────────────────────────────────────────────────────
+    @property
+    def window_title(self) -> str:
+        return self._data.get("app", {}).get("window_title", "NAS 파일 검색")
+
+    @property
+    def window_width(self) -> int:
+        return self._data.get("app", {}).get("window_width", 1100)
+
+    @property
+    def window_height(self) -> int:
+        return self._data.get("app", {}).get("window_height", 720)
+
+    @property
+    def theme(self) -> str:
+        return self._data.get("app", {}).get("theme", "light")
+
+    # ── 범용 접근 ────────────────────────────────────────────────
+    def get(self, key, default=None):
+        return self._data.get(key, default)
+
+    def __getitem__(self, key):
+        return self._data[key]
+
+    def __setitem__(self, key, value):
+        self._data[key] = value
