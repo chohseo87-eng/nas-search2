@@ -1,74 +1,74 @@
+# app/nas_connector.py
 import os
+import re
 import subprocess
-from app.utils.config import ConfigManager
+from pathlib import Path
 
 
-class NASConnector:
-    def __init__(self, nas: dict, config_manager: ConfigManager = None):
-        self.nas = nas
-        self.config = config_manager
+def normalize_path(raw_path: str) -> str:
+    """
+    다양한 경로 형식을 UNC 또는 로컬 경로로 정규화
+      file://Desktop-xxx/share  →  \\Desktop-xxx\share
+      \\192.168.0.10\share      →  그대로
+      C:\Users\...              →  그대로 (로컬)
+    """
+    path = raw_path.strip()
 
-    def _get_password(self) -> str:
-        """keyring에서 비밀번호 조회, 없으면 빈 문자열 반환."""
-        try:
-            import keyring
-            pw = keyring.get_password("nas_search", f"{self.nas.get('name')}_password")
-            return pw or ""
-        except Exception:
-            return ""
+    if path.lower().startswith("file://"):
+        path = path[7:]
+        path = path.replace("/", "\\")
+        if not path.startswith("\\\\"):
+            path = "\\\\" + path
 
-    def test_connection(self) -> tuple[bool, str]:
-        """NAS 연결 테스트. (성공여부, 메시지) 반환."""
-        host = self.nas.get("host", "").strip()
-        share = self.nas.get("share", "").strip()
-        username = self.nas.get("username", "").strip()
-        password = self._get_password()
+    elif path.startswith("\\\\"):
+        pass
 
-        if not host:
-            return False, "NAS 주소가 비어 있습니다."
+    elif re.match(r'^[A-Za-z]:\\', path):
+        pass
 
-        # UNC 경로 조합
-        if share:
-            unc = f"\\\\{host}\\{share}"
-        else:
-            unc = f"\\\\{host}"
+    return path
 
-        # 이미 접근 가능한지 먼저 확인
-        if os.path.exists(unc):
-            return True, f"{unc} 연결 성공"
 
-        # net use 로 인증 시도
-        try:
-            cmd = ["net", "use", unc]
-            if username:
-                cmd += [f"/user:{username}", password]
-            result = subprocess.run(
-                cmd,
-                capture_output=True,
-                text=True,
-                timeout=10
-            )
-            if result.returncode == 0:
-                return True, f"{unc} 연결 성공"
-            else:
-                err = result.stderr.strip() or result.stdout.strip()
-                return False, f"연결 실패: {err}"
-        except subprocess.TimeoutExpired:
-            return False, "연결 시간 초과 (10초)"
-        except Exception as e:
-            return False, f"오류: {str(e)}"
+def connect_nas(config: dict) -> str:
+    """
+    NAS 또는 공유 폴더 연결 후 정규화된 경로 반환.
+    로컬 경로는 연결 없이 존재 여부만 확인.
+    """
+    raw = config.get("path", "")
+    path = normalize_path(raw)
 
-    def get_unc_path(self) -> str:
-        """검색에 사용할 UNC 경로 반환."""
-        host = self.nas.get("host", "").strip()
-        share = self.nas.get("share", "").strip()
-        sub_path = self.nas.get("path", "/").strip().lstrip("/")
+    # 로컬 경로
+    if re.match(r'^[A-Za-z]:\\', path):
+        if os.path.exists(path):
+            return path
+        raise FileNotFoundError(f"로컬 경로를 찾을 수 없습니다: {path}")
 
-        if share:
-            base = f"\\\\{host}\\{share}"
-        else:
-            base = f"\\\\{host}"
+    # UNC 경로 — net use 연결
+    username = config.get("username", "").strip()
+    password = config.get("password", "").strip()
 
-        if sub_path:
-            return os.path.join(base, sub_path.replace("/", "\\"))
-        return base
+    cmd = ["net", "use", path]
+    if username:
+        cmd += [f"/user:{username}", password]
+    cmd += ["/persistent:no"]
+
+    result = subprocess.run(
+        cmd, capture_output=True, text=True,
+        encoding="utf-8", errors="replace"
+    )
+
+    if result.returncode != 0:
+        err = result.stderr.strip() or result.stdout.strip()
+        raise ConnectionError(f"연결 실패: {err}")
+
+    return path
+
+
+def disconnect_nas(path: str):
+    """연결 해제"""
+    normalized = normalize_path(path)
+    if normalized.startswith("\\\\"):
+        subprocess.run(
+            ["net", "use", normalized, "/delete", "/yes"],
+            capture_output=True
+        )
