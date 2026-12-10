@@ -1,6 +1,6 @@
 {
-  "_comment": "NAS 검색 프로그램 설정 파일 - v2.0.0",
-  "version": "2.0.0",
+  "_comment": "NAS 검색 프로그램 설정 파일 - v2.1.0",
+  "version": "2.1.0",
 
   "nas": {
     "connections": [],
@@ -8,8 +8,24 @@
       "$RECYCLE.BIN", "System Volume Information", ".git", "__pycache__"
     ],
     "include_extensions": [
-      ".hwp", ".pdf", ".xlsx", ".xls", ".docx", ".doc",
-      ".pptx", ".ppt", ".txt", ".csv"
+      ".hwp", ".hwpx", ".hml", ".hwt",
+      ".doc", ".docx", ".docm", ".dot", ".dotx", ".dotm",
+      ".rtf", ".odt", ".wps",
+      ".xls", ".xlsx", ".xlsm", ".xlsb", ".xlt", ".xltx", ".xltm",
+      ".csv", ".tsv", ".ods",
+      ".ppt", ".pptx", ".pptm", ".pot", ".potx", ".potm",
+      ".pps", ".ppsx", ".odp",
+      ".pdf", ".xps", ".oxps", ".epub", ".djvu",
+      ".txt", ".md", ".markdown", ".rst", ".log",
+      ".xml", ".html", ".htm", ".tex",
+      ".ini", ".cfg", ".conf", ".yaml", ".yml", ".toml", ".json",
+      ".zip", ".7z", ".rar", ".tar", ".gz", ".bz2",
+      ".py", ".js", ".ts", ".java", ".c", ".cpp", ".cs",
+      ".go", ".rb", ".php", ".sql", ".sh", ".bat", ".ps1", ".swift", ".kt",
+      ".tif", ".tiff",
+      ".dwg", ".dxf",
+      ".vsd", ".vsdx", ".mpp", ".pub", ".one", ".wpd", ".wri",
+      ".mobi", ".azw", ".azw3"
     ]
   },
 
