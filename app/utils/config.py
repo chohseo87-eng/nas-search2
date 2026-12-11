@@ -1,4 +1,4 @@
-# app/config.py
+# app/utils/config.py
 import json
 from pathlib import Path
 
@@ -23,7 +23,7 @@ DEFAULT_EXTENSIONS = [
     ".mobi", ".azw", ".azw3"
 ]
 
-CONFIG_PATH = Path(__file__).parent.parent / "config.json"
+CONFIG_PATH = Path(__file__).parent.parent.parent / "config.json"
 
 
 class Config:
@@ -36,7 +36,6 @@ class Config:
             with open(CONFIG_PATH, "r", encoding="utf-8") as f:
                 self._data = json.load(f)
         else:
-            # config.json 없으면 기본값으로 생성
             self._data = {
                 "_comment": "NAS 검색 프로그램 설정 파일 - v2.1.0",
                 "version": "2.1.0",
@@ -77,6 +76,11 @@ class Config:
     @property
     def nas_connections(self) -> list:
         return self._data.get("nas", {}).get("connections", [])
+
+    # settings_dialog.py 의 nas_list 호환용
+    @property
+    def nas_list(self) -> list:
+        return self.nas_connections
 
     def add_nas(self, nas: dict):
         self._data.setdefault("nas", {}).setdefault("connections", []).append(nas)
@@ -176,3 +180,8 @@ class Config:
 
     def __setitem__(self, key, value):
         self._data[key] = value
+
+
+# ConfigManager = Config 별칭
+# main_window.py 등에서 어느 이름으로 import해도 동작
+ConfigManager = Config
