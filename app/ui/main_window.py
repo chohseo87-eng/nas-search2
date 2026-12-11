@@ -1,3 +1,4 @@
+# app/ui/main_window.py
 import sys
 from pathlib import Path
 from PyQt6.QtWidgets import (
@@ -7,11 +8,10 @@ from PyQt6.QtWidgets import (
     QProgressBar, QStatusBar, QMessageBox, QApplication
 )
 from PyQt6.QtCore import Qt, QThread, pyqtSignal
-from PyQt6.QtGui import QClipboard
 
 from app.utils.config import ConfigManager
 from app.core.searcher import Searcher
-from app.ui.settings_dialog import NASSettingsDialog
+from app.ui.settings_dialog import SettingsDialog
 
 
 # ── 인덱싱 워커 스레드 ────────────────────────────────────
@@ -19,7 +19,7 @@ class IndexWorker(QThread):
     progress = pyqtSignal(int, str)   # (퍼센트, 메시지)
     finished = pyqtSignal(bool, str)  # (성공여부, 메시지)
 
-    def __init__(self, nas_entry: dict, config: ConfigManager):
+    def __init__(self, nas_entry: dict, config):
         super().__init__()
         self.nas_entry = nas_entry
         self.config = config
@@ -53,8 +53,8 @@ class MainWindow(QMainWindow):
         self.searcher = Searcher(self.config)
         self.index_worker = None
 
-        self.setWindowTitle("NAS 파일 검색")
-        self.setMinimumSize(900, 600)
+        self.setWindowTitle(self.config.window_title)
+        self.setMinimumSize(self.config.window_width, self.config.window_height)
         self._build_ui()
         self._refresh_nas_combo()
 
@@ -114,14 +114,18 @@ class MainWindow(QMainWindow):
         filter_row = QHBoxLayout()
         filter_row.addWidget(QLabel("확장자:"))
         self.filter_ext = QComboBox()
-        self.filter_ext.addItems(["전체", ".pdf", ".docx", ".xlsx", ".pptx",
-                                   ".hwp", ".txt", ".zip", ".jpg", ".png"])
+        self.filter_ext.addItems([
+            "전체", ".pdf", ".docx", ".xlsx", ".pptx",
+            ".hwp", ".hwpx", ".txt", ".zip"
+        ])
         self.filter_ext.setFixedWidth(90)
-
         filter_row.addWidget(self.filter_ext)
+
         filter_row.addWidget(QLabel("연도:"))
         self.filter_year = QComboBox()
-        self.filter_year.addItems(["전체"] + [str(y) for y in range(2030, 2018, -1)])
+        self.filter_year.addItems(
+            ["전체"] + [str(y) for y in range(2030, 2018, -1)]
+        )
         self.filter_year.setFixedWidth(80)
         filter_row.addWidget(self.filter_year)
 
@@ -139,22 +143,29 @@ class MainWindow(QMainWindow):
         self.table = QTableWidget()
         self.table.setColumnCount(6)
         self.table.setHorizontalHeaderLabels(
-            ["파일명", "경로", "NAS", "확장자", "수정일", "유사도"])
+            ["파일명", "경로", "NAS", "확장자", "수정일", "유사도"]
+        )
         self.table.horizontalHeader().setSectionResizeMode(
-            1, QHeaderView.ResizeMode.Stretch)
+            1, QHeaderView.ResizeMode.Stretch
+        )
         self.table.horizontalHeader().setSectionResizeMode(
-            0, QHeaderView.ResizeMode.ResizeToContents)
+            0, QHeaderView.ResizeMode.ResizeToContents
+        )
         self.table.setSelectionBehavior(
-            QTableWidget.SelectionBehavior.SelectRows)
+            QTableWidget.SelectionBehavior.SelectRows
+        )
         self.table.setEditTriggers(
-            QTableWidget.EditTrigger.NoEditTriggers)
+            QTableWidget.EditTrigger.NoEditTriggers
+        )
         self.table.doubleClicked.connect(self._copy_path)
         self.table.setAlternatingRowColors(True)
         root.addWidget(self.table)
 
         # ⑥ 하단 안내
         bottom = QHBoxLayout()
-        bottom.addWidget(QLabel("💡 행을 더블클릭하면 경로가 클립보드에 복사됩니다."))
+        bottom.addWidget(
+            QLabel("💡 행을 더블클릭하면 경로가 클립보드에 복사됩니다.")
+        )
         bottom.addStretch()
         self.btn_copy = QPushButton("📋 경로 복사")
         self.btn_copy.clicked.connect(self._copy_path)
@@ -168,7 +179,8 @@ class MainWindow(QMainWindow):
 
     # ── NAS 콤보 갱신 ─────────────────────────────────────
     def _refresh_nas_combo(self):
-        nas_list = self.config.get_nas_list()
+        # config.nas_connections 로 통일 (get_nas_list 불필요)
+        nas_list = self.config.nas_connections
         names = [n.get("name", "") for n in nas_list]
 
         self.nas_combo.clear()
@@ -180,17 +192,24 @@ class MainWindow(QMainWindow):
 
     # ── NAS 설정 열기 ─────────────────────────────────────
     def _open_settings(self):
-        dlg = NASSettingsDialog(self.config, self)
+        # NASSettingsDialog → SettingsDialog 로 통일
+        dlg = SettingsDialog(self.config, self)
         dlg.exec()
         self._refresh_nas_combo()
 
     # ── 인덱싱 시작 ───────────────────────────────────────
     def _start_index(self):
-        idx = self.nas_combo.currentIndex()
-        nas_list = self.config.get_nas_list()
+        nas_list = self.config.nas_connections
         if not nas_list:
-            QMessageBox.warning(self, "NAS 없음",
-                                "먼저 NAS 설정에서 NAS를 추가해주세요.")
+            QMessageBox.warning(
+                self, "NAS 없음",
+                "먼저 NAS 설정에서 NAS를 추가해주세요."
+            )
+            return
+
+        idx = self.nas_combo.currentIndex()
+        if idx < 0 or idx >= len(nas_list):
+            QMessageBox.warning(self, "선택 오류", "NAS를 선택해주세요.")
             return
 
         nas_entry = nas_list[idx]
@@ -202,7 +221,7 @@ class MainWindow(QMainWindow):
         self.btn_stop.setEnabled(True)
         self.progress_bar.setVisible(True)
         self.progress_bar.setValue(0)
-        self.status_bar.showMessage(f"인덱싱 중: {nas_entry.get('name')}")
+        self.status_bar.showMessage(f"인덱싱 중: {nas_entry.get('name', '')}")
         self.index_worker.start()
 
     # ── 인덱싱 중단 ───────────────────────────────────────
@@ -235,13 +254,13 @@ class MainWindow(QMainWindow):
         if not query:
             return
 
-        ext = self.filter_ext.currentText()
-        year = self.filter_year.currentText()
+        ext    = self.filter_ext.currentText()
+        year   = self.filter_year.currentText()
         nas_name = self.search_nas_combo.currentText()
 
-        ext_filter = None if ext == "전체" else ext
-        year_filter = None if year == "전체" else year
-        nas_filter = None if nas_name == "전체" else nas_name
+        ext_filter  = None if ext      == "전체" else ext
+        year_filter = None if year     == "전체" else year
+        nas_filter  = None if nas_name == "전체" else nas_name
 
         self.status_bar.showMessage("검색 중...")
         QApplication.processEvents()
@@ -266,18 +285,22 @@ class MainWindow(QMainWindow):
 
         for row_idx, item in enumerate(results):
             self.table.insertRow(row_idx)
-            self.table.setItem(row_idx, 0,
-                QTableWidgetItem(item.get("file_name", "")))
-            self.table.setItem(row_idx, 1,
-                QTableWidgetItem(item.get("file_path", "")))
-            self.table.setItem(row_idx, 2,
-                QTableWidgetItem(item.get("nas_name", "")))
-            self.table.setItem(row_idx, 3,
-                QTableWidgetItem(item.get("extension", "")))
-            self.table.setItem(row_idx, 4,
-                QTableWidgetItem(item.get("modified_date", "")))
-            score_item = QTableWidgetItem(
-                f"{item.get('score', 0):.2f}")
+            self.table.setItem(
+                row_idx, 0, QTableWidgetItem(item.get("file_name", ""))
+            )
+            self.table.setItem(
+                row_idx, 1, QTableWidgetItem(item.get("file_path", ""))
+            )
+            self.table.setItem(
+                row_idx, 2, QTableWidgetItem(item.get("nas_name", ""))
+            )
+            self.table.setItem(
+                row_idx, 3, QTableWidgetItem(item.get("extension", ""))
+            )
+            self.table.setItem(
+                row_idx, 4, QTableWidgetItem(item.get("modified_date", ""))
+            )
+            score_item = QTableWidgetItem(f"{item.get('score', 0):.2f}")
             score_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             self.table.setItem(row_idx, 5, score_item)
 
@@ -289,5 +312,4 @@ class MainWindow(QMainWindow):
         path_item = self.table.item(row, 1)
         if path_item:
             QApplication.clipboard().setText(path_item.text())
-            self.status_bar.showMessage(
-                f"복사됨: {path_item.text()}")
+            self.status_bar.showMessage(f"복사됨: {path_item.text()}")
