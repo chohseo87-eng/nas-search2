@@ -1,62 +1,64 @@
-name: Build NAS Search App
+name: Build NASSearch Windows
 
 on:
+  workflow_dispatch:
   push:
     branches: [ main ]
-  workflow_dispatch:
 
 jobs:
   build:
     runs-on: windows-latest
 
     steps:
-      - name: 코드 체크아웃
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Python 3.11 설정
+      - name: Setup Python 3.11
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
-      - name: 한글 인코딩 환경 설정
-        run: |
-          echo "PYTHONUTF8=1" >> $env:GITHUB_ENV
-          echo "PYTHONIOENCODING=utf-8" >> $env:GITHUB_ENV
-
-      - name: 패키지 설치
+      - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install pyqt6 sentence-transformers transformers torch pyinstaller
+          pip install pyqt6 sentence-transformers transformers
+          pip install tokenizers huggingface-hub
+          pip install pyinstaller
 
-      - name: 모델 다운로드
+      - name: Download model
         run: |
-          python -c "
+          python - <<'EOF'
           from sentence_transformers import SentenceTransformer
-          model = SentenceTransformer('jhgan/ko-sroberta-multitask')
-          model.save('./models/ko-sroberta-multitask')
-          print('모델 다운로드 완료')
-          "
+          m = SentenceTransformer("jhgan/ko-sroberta-multitask")
+          m.save("models/ko-sroberta-multitask")
+          print("모델 저장 완료")
+          EOF
 
-      - name: PyInstaller 빌드
+      - name: Build with PyInstaller
         run: |
           pyinstaller `
             --noconfirm `
-            --onedir `
             --windowed `
-            --name "NASSearch" `
-            --collect-all transformers `
-            --collect-all sentence_transformers `
+            --name NASSearch `
             --add-data "models;models" `
             --add-data "config.json;." `
+            --collect-all tokenizers `
+            --collect-all transformers `
+            --collect-all sentence_transformers `
+            --collect-all huggingface_hub `
+            --hidden-import tokenizers `
+            --hidden-import tokenizers.backends `
+            --hidden-import tokenizers.implementations `
+            --hidden-import transformers.models.roberta `
+            --hidden-import transformers.models.bert `
+            --hidden-import torch `
+            --hidden-import numpy `
+            --hidden-import sqlite3 `
             main.py
 
-      - name: 빌드 결과 확인
-        run: |
-          dir dist\NASSearch
-
-      - name: Artifact 업로드
+      - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: NASSearch-Windows
           path: dist/NASSearch/
-          retention-days: 3
+          retention-days: 30
