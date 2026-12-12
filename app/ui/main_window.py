@@ -1,5 +1,4 @@
 # app/ui/main_window.py
-import sys
 from pathlib import Path
 from PyQt6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
@@ -14,16 +13,45 @@ from app.core.searcher import Searcher
 from app.ui.settings_dialog import SettingsDialog
 
 
+# 필터 콤보박스용 (표시 레이블 → 실제 확장자 값)
+EXT_FILTER_ITEMS = [
+    ("전체",                          None),
+    ("📝 한글문서  .hwp / .hwpx",      [".hwp", ".hwpx", ".hml", ".hwt"]),
+    ("📄 Word  .doc / .docx",         [".doc", ".docx", ".docm", ".dot",
+                                       ".dotx", ".dotm", ".rtf", ".odt"]),
+    ("📊 Excel  .xls / .xlsx",        [".xls", ".xlsx", ".xlsm", ".xlsb",
+                                       ".xlt", ".xltx", ".xltm", ".csv",
+                                       ".tsv", ".ods"]),
+    ("📊 PPT  .ppt / .pptx",          [".ppt", ".pptx", ".pptm", ".pot",
+                                       ".potx", ".potm", ".pps", ".ppsx",
+                                       ".odp"]),
+    ("📕 PDF  .pdf",                   [".pdf", ".xps", ".oxps",
+                                       ".epub", ".djvu"]),
+    ("📃 텍스트  .txt / .md",          [".txt", ".md", ".markdown",
+                                       ".rst", ".log"]),
+    ("⚙️ 설정파일  .yaml / .json",     [".yaml", ".yml", ".toml", ".json",
+                                       ".ini", ".cfg", ".conf"]),
+    ("🗜️ 압축  .zip / .7z",           [".zip", ".7z", ".rar",
+                                       ".tar", ".gz", ".bz2"]),
+    ("💻 코드  .py / .js",             [".py", ".js", ".ts", ".java",
+                                       ".c", ".cpp", ".cs", ".go",
+                                       ".rb", ".php", ".sql",
+                                       ".sh", ".bat", ".ps1"]),
+    ("📐 CAD  .dwg / .dxf",           [".dwg", ".dxf"]),
+    ("📚 전자책  .epub / .mobi",       [".mobi", ".azw", ".azw3"]),
+]
+
+
 # ── 인덱싱 워커 스레드 ────────────────────────────────────
 class IndexWorker(QThread):
-    progress = pyqtSignal(int, str)   # (퍼센트, 메시지)
-    finished = pyqtSignal(bool, str)  # (성공여부, 메시지)
+    progress = pyqtSignal(int, str)
+    finished = pyqtSignal(bool, str)
 
     def __init__(self, nas_entry: dict, config):
         super().__init__()
         self.nas_entry = nas_entry
-        self.config = config
-        self._stop = False
+        self.config    = config
+        self._stop     = False
 
     def stop(self):
         self._stop = True
@@ -49,12 +77,15 @@ class IndexWorker(QThread):
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.config = ConfigManager()
-        self.searcher = Searcher(self.config)
+        self.config       = ConfigManager()
+        self.searcher     = Searcher(self.config)
         self.index_worker = None
 
         self.setWindowTitle(self.config.window_title)
-        self.setMinimumSize(self.config.window_width, self.config.window_height)
+        self.setMinimumSize(
+            self.config.window_width,
+            self.config.window_height
+        )
         self._build_ui()
         self._refresh_nas_combo()
 
@@ -78,7 +109,7 @@ class MainWindow(QMainWindow):
 
         self.nas_combo = QComboBox()
         self.nas_combo.setMinimumWidth(160)
-        self.nas_combo.setToolTip("인덱싱/검색할 NAS 선택")
+        self.nas_combo.setToolTip("인덱싱할 NAS 선택")
 
         toolbar.addWidget(QLabel("NAS:"))
         toolbar.addWidget(self.nas_combo)
@@ -112,14 +143,15 @@ class MainWindow(QMainWindow):
 
         # ④ 필터 행
         filter_row = QHBoxLayout()
-        filter_row.addWidget(QLabel("확장자:"))
+        filter_row.addWidget(QLabel("파일 종류:"))
+
         self.filter_ext = QComboBox()
-        self.filter_ext.addItems([
-            "전체", ".pdf", ".docx", ".xlsx", ".pptx",
-            ".hwp", ".hwpx", ".txt", ".zip"
-        ])
-        self.filter_ext.setFixedWidth(90)
+        self.filter_ext.setMinimumWidth(220)
+        for label, _ in EXT_FILTER_ITEMS:
+            self.filter_ext.addItem(label)
+
         filter_row.addWidget(self.filter_ext)
+        filter_row.addSpacing(12)
 
         filter_row.addWidget(QLabel("연도:"))
         self.filter_year = QComboBox()
@@ -128,6 +160,7 @@ class MainWindow(QMainWindow):
         )
         self.filter_year.setFixedWidth(80)
         filter_row.addWidget(self.filter_year)
+        filter_row.addSpacing(12)
 
         filter_row.addWidget(QLabel("검색 NAS:"))
         self.search_nas_combo = QComboBox()
@@ -179,9 +212,8 @@ class MainWindow(QMainWindow):
 
     # ── NAS 콤보 갱신 ─────────────────────────────────────
     def _refresh_nas_combo(self):
-        # config.nas_connections 로 통일 (get_nas_list 불필요)
         nas_list = self.config.nas_connections
-        names = [n.get("name", "") for n in nas_list]
+        names    = [n.get("name", "") for n in nas_list]
 
         self.nas_combo.clear()
         self.nas_combo.addItems(names)
@@ -192,7 +224,6 @@ class MainWindow(QMainWindow):
 
     # ── NAS 설정 열기 ─────────────────────────────────────
     def _open_settings(self):
-        # NASSettingsDialog → SettingsDialog 로 통일
         dlg = SettingsDialog(self.config, self)
         dlg.exec()
         self._refresh_nas_combo()
@@ -221,7 +252,9 @@ class MainWindow(QMainWindow):
         self.btn_stop.setEnabled(True)
         self.progress_bar.setVisible(True)
         self.progress_bar.setValue(0)
-        self.status_bar.showMessage(f"인덱싱 중: {nas_entry.get('name', '')}")
+        self.status_bar.showMessage(
+            f"인덱싱 중: {nas_entry.get('name', '')}"
+        )
         self.index_worker.start()
 
     # ── 인덱싱 중단 ───────────────────────────────────────
@@ -254,11 +287,13 @@ class MainWindow(QMainWindow):
         if not query:
             return
 
-        ext    = self.filter_ext.currentText()
-        year   = self.filter_year.currentText()
+        # 파일 종류 필터 — EXT_FILTER_ITEMS 에서 실제 확장자 리스트 추출
+        ext_idx  = self.filter_ext.currentIndex()
+        ext_value = EXT_FILTER_ITEMS[ext_idx][1]   # None 또는 list
+
+        year     = self.filter_year.currentText()
         nas_name = self.search_nas_combo.currentText()
 
-        ext_filter  = None if ext      == "전체" else ext
         year_filter = None if year     == "전체" else year
         nas_filter  = None if nas_name == "전체" else nas_name
 
@@ -269,7 +304,7 @@ class MainWindow(QMainWindow):
             results = self.searcher.search(
                 query,
                 nas_name=nas_filter,
-                ext_filter=ext_filter,
+                ext_filter=ext_value,   # None 또는 확장자 리스트
                 year_filter=year_filter
             )
             self._show_results(results)
@@ -286,21 +321,28 @@ class MainWindow(QMainWindow):
         for row_idx, item in enumerate(results):
             self.table.insertRow(row_idx)
             self.table.setItem(
-                row_idx, 0, QTableWidgetItem(item.get("file_name", ""))
+                row_idx, 0,
+                QTableWidgetItem(item.get("file_name", ""))
             )
             self.table.setItem(
-                row_idx, 1, QTableWidgetItem(item.get("file_path", ""))
+                row_idx, 1,
+                QTableWidgetItem(item.get("file_path", ""))
             )
             self.table.setItem(
-                row_idx, 2, QTableWidgetItem(item.get("nas_name", ""))
+                row_idx, 2,
+                QTableWidgetItem(item.get("nas_name", ""))
             )
             self.table.setItem(
-                row_idx, 3, QTableWidgetItem(item.get("extension", ""))
+                row_idx, 3,
+                QTableWidgetItem(item.get("extension", ""))
             )
             self.table.setItem(
-                row_idx, 4, QTableWidgetItem(item.get("modified_date", ""))
+                row_idx, 4,
+                QTableWidgetItem(item.get("modified_date", ""))
             )
-            score_item = QTableWidgetItem(f"{item.get('score', 0):.2f}")
+            score_item = QTableWidgetItem(
+                f"{item.get('score', 0):.2f}"
+            )
             score_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             self.table.setItem(row_idx, 5, score_item)
 
