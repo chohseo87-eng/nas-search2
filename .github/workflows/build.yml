@@ -21,40 +21,45 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install pyqt6 sentence-transformers transformers
-          pip install tokenizers huggingface-hub
+          pip install pyqt6
+          pip install sentence-transformers
+          pip install transformers
+          pip install tokenizers
+          pip install huggingface-hub
           pip install pyinstaller
+        shell: cmd
 
       - name: Download model
         run: |
-          python -c "
-          from sentence_transformers import SentenceTransformer
-          m = SentenceTransformer('jhgan/ko-sroberta-multitask')
-          m.save('models/ko-sroberta-multitask')
-          print('모델 저장 완료')
-          "
+          python -c "from sentence_transformers import SentenceTransformer; m = SentenceTransformer('jhgan/ko-sroberta-multitask'); m.save('models/ko-sroberta-multitask'); print('모델 저장 완료')"
+        shell: cmd
+
+      - name: Create config.json if not exists
+        run: |
+          if not exist config.json (
+            echo {"version":"2.1.0","nas":{"connections":[],"exclude_folders":["$RECYCLE.BIN","System Volume Information",".git","__pycache__"],"include_extensions":[".hwp",".hwpx",".pdf",".docx",".xlsx",".pptx",".txt",".md",".zip"]},"model":{"name":"jhgan/ko-sroberta-multitask","local_path":"./models/ko-sroberta-multitask","batch_size":64},"search":{"top_k":30,"similarity_threshold":0.4,"keyword_bonus":0.15,"year_bonus":0.10},"app":{"window_title":"NAS 파일 검색","window_width":1100,"window_height":720,"theme":"light"}} > config.json
+          )
+        shell: cmd
 
       - name: Build with PyInstaller
-        run: >
-          pyinstaller
-          --noconfirm
-          --windowed
-          --name NASSearch
-          --add-data "models;models"
-          --add-data "config.json;."
-          --collect-all tokenizers
-          --collect-all transformers
-          --collect-all sentence_transformers
-          --collect-all huggingface_hub
-          --hidden-import tokenizers
-          --hidden-import tokenizers.backends
-          --hidden-import tokenizers.implementations
-          --hidden-import transformers.models.roberta
-          --hidden-import transformers.models.bert
-          --hidden-import torch
-          --hidden-import numpy
-          --hidden-import sqlite3
-          main.py
+        run: |
+          pyinstaller --noconfirm --windowed --name NASSearch ^
+            --add-data "models;models" ^
+            --add-data "config.json;." ^
+            --collect-all tokenizers ^
+            --collect-all transformers ^
+            --collect-all sentence_transformers ^
+            --collect-all huggingface_hub ^
+            --hidden-import tokenizers ^
+            --hidden-import tokenizers.backends ^
+            --hidden-import tokenizers.implementations ^
+            --hidden-import transformers.models.roberta ^
+            --hidden-import transformers.models.bert ^
+            --hidden-import torch ^
+            --hidden-import numpy ^
+            --hidden-import sqlite3 ^
+            main.py
+        shell: cmd
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
