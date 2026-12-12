@@ -1,0 +1,72 @@
+# nassearch.spec
+import sys
+from PyInstaller.utils.hooks import collect_all
+
+block_cipher = None
+
+# tokenizers / transformers / sentence_transformers 전체 수집
+datas_t,     binaries_t,     hiddenimports_t     = collect_all("tokenizers")
+datas_tr,    binaries_tr,    hiddenimports_tr     = collect_all("transformers")
+datas_st,    binaries_st,    hiddenimports_st     = collect_all("sentence_transformers")
+datas_hf,    binaries_hf,    hiddenimports_hf     = collect_all("huggingface_hub")
+
+a = Analysis(
+    ["main.py"],
+    pathex=[],
+    binaries=(
+        binaries_t + binaries_tr + binaries_st + binaries_hf
+    ),
+    datas=(
+        datas_t + datas_tr + datas_st + datas_hf
+        + [("models", "models"), ("config.json", ".")]
+    ),
+    hiddenimports=(
+        hiddenimports_t + hiddenimports_tr
+        + hiddenimports_st + hiddenimports_hf
+        + [
+            "tokenizers",
+            "tokenizers.backends",
+            "tokenizers.implementations",
+            "transformers.models.roberta",
+            "transformers.models.bert",
+            "torch",
+            "numpy",
+            "sqlite3",
+        ]
+    ),
+    hookspath=[],
+    hooksconfig={},
+    runtime_hooks=[],
+    excludes=[],
+    win_no_prefer_redirects=False,
+    win_private_assemblies=False,
+    cipher=block_cipher,
+    noarchive=False,
+)
+
+pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
+
+exe = EXE(
+    pyz,
+    a.scripts,
+    [],
+    exclude_binaries=True,
+    name="NASSearch",
+    debug=False,
+    bootloader_ignore_signals=False,
+    strip=False,
+    upx=True,
+    console=False,
+    disable_windowed_traceback=False,
+)
+
+coll = COLLECT(
+    exe,
+    a.binaries,
+    a.zipfiles,
+    a.datas,
+    strip=False,
+    upx=True,
+    upx_exclude=[],
+    name="NASSearch",
+)
