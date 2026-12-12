@@ -30,18 +30,24 @@ jobs:
         shell: cmd
 
       - name: Download model
+        env:
+          PYTHONIOENCODING: utf-8
+          PYTHONUTF8: "1"
         run: |
-          python -c "from sentence_transformers import SentenceTransformer; m = SentenceTransformer('jhgan/ko-sroberta-multitask'); m.save('models/ko-sroberta-multitask'); print('모델 저장 완료')"
+          python -c "from sentence_transformers import SentenceTransformer; m = SentenceTransformer('jhgan/ko-sroberta-multitask'); m.save('models/ko-sroberta-multitask'); print('Model saved.')"
         shell: cmd
 
       - name: Create config.json if not exists
         run: |
           if not exist config.json (
-            echo {"version":"2.1.0","nas":{"connections":[],"exclude_folders":["$RECYCLE.BIN","System Volume Information",".git","__pycache__"],"include_extensions":[".hwp",".hwpx",".pdf",".docx",".xlsx",".pptx",".txt",".md",".zip"]},"model":{"name":"jhgan/ko-sroberta-multitask","local_path":"./models/ko-sroberta-multitask","batch_size":64},"search":{"top_k":30,"similarity_threshold":0.4,"keyword_bonus":0.15,"year_bonus":0.10},"app":{"window_title":"NAS 파일 검색","window_width":1100,"window_height":720,"theme":"light"}} > config.json
+            echo {"version":"2.1.0","nas":{"connections":[],"exclude_folders":["$RECYCLE.BIN","System Volume Information",".git","__pycache__"],"include_extensions":[".hwp",".hwpx",".pdf",".docx",".xlsx",".pptx",".txt",".md",".zip"]},"model":{"name":"jhgan/ko-sroberta-multitask","local_path":"./models/ko-sroberta-multitask","batch_size":64},"search":{"top_k":30,"similarity_threshold":0.4,"keyword_bonus":0.15,"year_bonus":0.10},"app":{"window_title":"NAS File Search","window_width":1100,"window_height":720,"theme":"light"}} > config.json
           )
         shell: cmd
 
       - name: Build with PyInstaller
+        env:
+          PYTHONIOENCODING: utf-8
+          PYTHONUTF8: "1"
         run: |
           pyinstaller --noconfirm --windowed --name NASSearch ^
             --add-data "models;models" ^
