@@ -4,7 +4,8 @@ from PyQt6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QPushButton, QLineEdit, QLabel, QTableWidget,
     QTableWidgetItem, QHeaderView, QComboBox,
-    QProgressBar, QStatusBar, QMessageBox, QApplication
+    QProgressBar, QStatusBar, QMessageBox, QApplication,
+    QSlider, QDoubleSpinBox
 )
 from PyQt6.QtCore import Qt, QThread, pyqtSignal
 
@@ -166,6 +167,39 @@ class MainWindow(QMainWindow):
         self.search_nas_combo = QComboBox()
         self.search_nas_combo.setMinimumWidth(140)
         filter_row.addWidget(self.search_nas_combo)
+        filter_row.addSpacing(12)
+
+        # ★ 유사도 임계값 슬라이더
+        filter_row.addWidget(QLabel("유사도:"))
+
+        self.threshold_slider = QSlider(Qt.Orientation.Horizontal)
+        self.threshold_slider.setRange(0, 100)
+        self.threshold_slider.setFixedWidth(110)
+        self.threshold_slider.setTickInterval(10)
+        self.threshold_slider.setTickPosition(
+            QSlider.TickPosition.TicksBelow
+        )
+
+        self.threshold_spin = QDoubleSpinBox()
+        self.threshold_spin.setRange(0.0, 1.0)
+        self.threshold_spin.setSingleStep(0.01)
+        self.threshold_spin.setDecimals(2)
+        self.threshold_spin.setFixedWidth(60)
+
+        init_val = getattr(self.config, "similarity_threshold", 0.10)
+        self.threshold_slider.setValue(int(init_val * 100))
+        self.threshold_spin.setValue(init_val)
+
+        # 슬라이더 ↔ 스핀박스 양방향 동기화
+        self.threshold_slider.valueChanged.connect(
+            lambda v: self.threshold_spin.setValue(v / 100)
+        )
+        self.threshold_spin.valueChanged.connect(
+            lambda v: self.threshold_slider.setValue(int(v * 100))
+        )
+
+        filter_row.addWidget(self.threshold_slider)
+        filter_row.addWidget(self.threshold_spin)
 
         filter_row.addStretch()
         self.result_count_label = QLabel("결과: 0건")
@@ -250,6 +284,7 @@ class MainWindow(QMainWindow):
 
         self.btn_index.setEnabled(False)
         self.btn_stop.setEnabled(True)
+        self.progress_bar.setVisible(False)
         self.progress_bar.setVisible(True)
         self.progress_bar.setValue(0)
         self.status_bar.showMessage(
@@ -287,15 +322,17 @@ class MainWindow(QMainWindow):
         if not query:
             return
 
-        # 파일 종류 필터 — EXT_FILTER_ITEMS 에서 실제 확장자 리스트 추출
-        ext_idx  = self.filter_ext.currentIndex()
-        ext_value = EXT_FILTER_ITEMS[ext_idx][1]   # None 또는 list
+        ext_idx   = self.filter_ext.currentIndex()
+        ext_value = EXT_FILTER_ITEMS[ext_idx][1]
 
         year     = self.filter_year.currentText()
         nas_name = self.search_nas_combo.currentText()
 
         year_filter = None if year     == "전체" else year
         nas_filter  = None if nas_name == "전체" else nas_name
+
+        # ★ 슬라이더에서 유사도 임계값 읽기
+        threshold = round(self.threshold_spin.value(), 2)
 
         self.status_bar.showMessage("검색 중...")
         QApplication.processEvents()
@@ -304,8 +341,9 @@ class MainWindow(QMainWindow):
             results = self.searcher.search(
                 query,
                 nas_name=nas_filter,
-                ext_filter=ext_value,   # None 또는 확장자 리스트
-                year_filter=year_filter
+                ext_filter=ext_value,
+                year_filter=year_filter,
+                threshold=threshold,
             )
             self._show_results(results)
             self.status_bar.showMessage(f"검색 완료 — {len(results)}건")
