@@ -42,7 +42,7 @@ class Searcher:
         ext_filter:  list | str | None = None,
         year_filter: str | None        = None,
         max_results: int | None        = None,
-        threshold:   float | None      = None,   # ★ UI에서 전달받는 임계값
+        threshold:   float | None      = None,
     ) -> list[dict]:
 
         if not query.strip():
@@ -50,19 +50,21 @@ class Searcher:
 
         db_path = self._db_path()
         if not db_path.exists():
+            print(f"[DEBUG] DB 파일 없음: {db_path}")
             return []
 
         self._ensure_model()
 
         limit = max_results or self.config.top_k
 
-        # ★ UI 전달값 우선, 없으면 config 값 사용 (최대 0.15로 하향 보정)
         if threshold is not None:
             effective_threshold = threshold
         else:
             effective_threshold = min(
                 getattr(self.config, "similarity_threshold", 0.10), 0.15
             )
+
+        print(f"[DEBUG] 검색어: '{query}' | threshold: {effective_threshold}")
 
         query_vec = self.model.encode(query, convert_to_numpy=True)
 
@@ -90,6 +92,8 @@ class Searcher:
 
         where = ("WHERE " + " AND ".join(conditions)) if conditions else ""
 
+        print(f"[DEBUG] SQL where: '{where}' | params: {params}")
+
         conn = sqlite3.connect(str(db_path))
         conn.row_factory = sqlite3.Row
         cur  = conn.cursor()
@@ -105,10 +109,13 @@ class Searcher:
         rows = cur.fetchall()
         conn.close()
 
+        print(f"[DEBUG] DB 조회 행 수: {len(rows)}")
+
         if not rows:
+            print(f"[DEBUG] DB 조회 결과 없음 — where: {where}, params: {params}")
             return []
 
-        # ── 유사도 계산 ────────────────────────────────────
+        # ── 키워드 준비 ────────────────────────────────────
         kw_bonus    = getattr(self.config, "keyword_bonus", 0.2)
         yr_bonus    = getattr(self.config, "year_bonus", 0.1)
         query_norm  = np.linalg.norm(query_vec) + 1e-9
@@ -116,6 +123,22 @@ class Searcher:
         keywords    = [w for w in query_lower.split() if len(w) >= 2]
         years_in_q  = re.findall(r"\b(20\d{2})\b", query)
 
+        print(f"[DEBUG] keywords: {keywords} | years: {years_in_q}")
+
+        # ── 전체 파일명 목록 출력 (최대 20개) ─────────────
+        print(f"[DEBUG] ── 조회된 파일 목록 (최대 20개) ──")
+        for i, row in enumerate(rows[:20]):
+            fname_lower   = row["filename"].lower()
+            keyword_hit   = any(kw in fname_lower for kw in keywords)
+            has_embedding = row["embedding"] is not None
+            print(
+                f"[DEBUG]  {i+1:>3}. {row['filename']}"
+                f" | keyword_hit={keyword_hit}"
+                f" | embedding={'있음' if has_embedding else '없음(NULL)'}"
+                f" | nas={row['nas_name']}"
+            )
+
+        # ── 유사도 계산 ────────────────────────────────────
         results: list[dict] = []
 
         for row in rows:
@@ -145,9 +168,9 @@ class Searcher:
                     bonus += yr_bonus
 
             score = min(sim + bonus, 1.0)
-
-            # ★ 키워드가 파일명에 직접 매칭되면 threshold 무시하고 포함
             keyword_hit = any(kw in fname_lower for kw in keywords)
+
+            # ★ 키워드가 파일명에 직접 매칭되면 threshold 무시
             if score < effective_threshold and not keyword_hit:
                 continue
 
@@ -161,5 +184,6 @@ class Searcher:
                 "file_size":     "",
             })
 
+        print(f"[DEBUG] 최종 결과 수: {len(results)}")
         results.sort(key=lambda x: x["score"], reverse=True)
         return results[:limit]
